@@ -336,6 +336,43 @@ const { documentGroups, isGroupedLayout } = usePdfGalleryGroups(
   toRef(props, 'documentLayout'),
 )
 
+const OCCURRENCE_GROUP_ID = 'occurrence-attachments'
+
+const occurrenceGroup = computed(
+  () => (documentGroups.value || []).find((group) => String(group?.id ?? '') === OCCURRENCE_GROUP_ID) ?? null,
+)
+
+const occurrenceTotal = computed(() => occurrenceGroup.value?.documents?.length ?? 0)
+
+const occurrenceSelectedCount = computed(
+  () => (occurrenceGroup.value?.documents || [])
+    .filter((document) => selectedFilenames.value.has(document.filename))
+    .length,
+)
+
+const occurrenceWarningText = computed(() => {
+  const total = occurrenceTotal.value
+  const selected = occurrenceSelectedCount.value
+
+  if (total === 0) {
+    return ''
+  }
+
+  if (selected === 0) {
+    return `Esta Ocorrência tem ${total} anexos e nenhum está selecionado. Marque os que quer enviar neste despacho.`
+  }
+
+  if (selected === total) {
+    return `Os ${total} anexos da Ocorrência estão selecionados.`
+  }
+
+  return `${selected} de ${total} anexos da Ocorrência selecionados.`
+})
+
+const occurrenceWarningIsEmpty = computed(
+  () => occurrenceTotal.value > 0 && occurrenceSelectedCount.value === 0,
+)
+
 const canSaveMerged = computed(
   () => canMutateDocuments.value && previewMode.value === 'merged' && mergedSourceFilenames.value.length >= 2 && !savingMerged.value
 )
@@ -537,6 +574,22 @@ const selectAllDocuments = () => {
       .map((document) => document.filename)
       .filter((filename) => typeof filename === 'string' && filename !== ''),
   )
+}
+
+const selectGroupDocuments = (group) => {
+  if (! Array.isArray(group?.documents)) {
+    return
+  }
+
+  const next = new Set(selectedFilenames.value)
+
+  for (const document of group.documents) {
+    if (typeof document?.filename === 'string' && document.filename !== '') {
+      next.add(document.filename)
+    }
+  }
+
+  selectedFilenames.value = withRequiredSelection([...next])
 }
 
 const loadDocuments = async () => {
@@ -1853,6 +1906,16 @@ onBeforeUnmount(() => {
           {{ selectionLimitMessage }}
         </div>
 
+        <div
+          v-if="occurrenceTotal > 0"
+          class="mt-2 rounded border px-2 py-1 text-[11px] font-medium"
+          :class="occurrenceWarningIsEmpty
+            ? 'border-amber-200 bg-amber-50 text-amber-800'
+            : 'border-blue-200 bg-blue-50 text-blue-800'"
+        >
+          {{ occurrenceWarningText }}
+        </div>
+
         <div v-if="isFullMode && isReordering" class="mt-2 space-y-1">
           <p class="text-[10px] leading-snug text-violet-700">
             <template v-if="isGroupedLayout">
@@ -1976,9 +2039,23 @@ onBeforeUnmount(() => {
                 <p class="min-w-0 flex-1 truncate text-xs font-semibold text-gray-700">
                   {{ group.label }}
                 </p>
-                <span class="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-gray-500">
+                <span
+                  v-if="String(group.id) === OCCURRENCE_GROUP_ID"
+                  class="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-gray-500"
+                >
+                  {{ occurrenceSelectedCount }} / {{ occurrenceTotal }}
+                </span>
+                <span v-else class="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-gray-500">
                   {{ group.documents.length }}
                 </span>
+                <button
+                  v-if="String(group.id) === OCCURRENCE_GROUP_ID"
+                  type="button"
+                  class="pdf-gallery-action-btn shrink-0"
+                  @click.stop="selectGroupDocuments(group)"
+                >
+                  Seleccionar todos
+                </button>
               </div>
               <ul
                 data-group-item-list
